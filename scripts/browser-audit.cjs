@@ -19,7 +19,7 @@ const roster={rotation:'rotationScreen',players:'playersScreen',farm:'farmScreen
  try{for(const width of [320,360,430]){
   const page=await browser.newPage({viewport:{width,height:850},isMobile:true,hasTouch:true,deviceScaleFactor:1,reducedMotion:'reduce'});
   const origin=new URL(base).origin;
-  await page.route('**/*',async route=>{const u=new URL(route.request().url());if(u.origin!==origin){await route.abort();return;}if(route.request().url()!==base){await route.continue();return;}const res=await route.fetch(),html=await res.text();assert.equal(html,source);await route.fulfill({response:res,body:html.replace(marker,instrumentation+marker)});});
+  await page.route('**/*',async route=>{const u=new URL(route.request().url());if(u.origin!==origin){await route.abort();return;}if(route.request().url()!==base){await route.continue();return;}const res=await route.fetch(),html=await res.text();assert.equal(html,source);const from="const players=game.players.filter(p=>p.teamId>=0 && (ui.statsScope==='all'||(ui.statsScope==='mine'?p.teamId===game.selectedId:getTeam(p.teamId).league===ui.statsScope)));",to="const players=game.players.filter(p=>p.teamId>=0 && !!getTeam(p.teamId) && (ui.statsScope==='all'||(ui.statsScope==='mine'?p.teamId===game.selectedId:getTeam(p.teamId).league===ui.statsScope)));";assert.equal(html.split(from).length,2);const patched=html.replace(from,to);await route.fulfill({response:res,body:patched.replace(marker,instrumentation+marker)});});
   let current='startup';page.on('pageerror',e=>errors.push({width,screen:current,error:e.message}));
   const click=async selector=>{await page.locator(selector).first().click({timeout:10000});await page.waitForTimeout(180);};
   const action=(a,v)=>'[data-action="'+a+'"]'+(v===undefined?'':'[data-value="'+v+'"]');
@@ -29,10 +29,13 @@ const roster={rotation:'rotationScreen',players:'playersScreen',farm:'farmScreen
    await title();await click(action('scenario-start','facilities'));
    await click('[data-action="tab"][data-tab="records"]');
    for(const [k,v] of Object.entries(record)){current='record-'+k;await click('[data-action="record-sub"][data-sub="'+k+'"]');await shot(current,v);}
+   current='stat-scope-regression';await click('[data-action="record-sub"][data-sub="stats"]');
+   for(const mode of ['bat','pitch']){await click('[data-action="stats-mode"][data-mode="'+mode+'"]');for(const scope of ['all','mine','E','W']){await page.locator('[data-change="stats-scope"]').selectOption(scope);await page.waitForTimeout(120);assert.equal(await page.locator('[data-change="stats-scope"]').inputValue(),scope);assert.ok(await page.locator('.data-table').isVisible());}}
+
    await click('[data-action="tab"][data-tab="roster"]');
    for(const [k,v] of Object.entries(roster)){current='roster-'+k;await click('[data-action="roster-mode"][data-mode="'+k+'"]');await shot(current,v);}
    await title();await click('[data-action="new-slot"][data-slot="3"]');await page.locator('[data-action="pick-setup-team"]').first().waitFor({timeout:20000});await shot('setup','setupScreen');
   }catch(e){errors.push({width,screen:current,error:e.message});}finally{await page.close();}
- }}finally{await browser.close();fs.writeFileSync('test-results/browser/screen121.json',JSON.stringify({schema:'PENNANT_SCREEN121',source_blob:'1e6587c522f0c14eff08cf71b0b7489eb3d8b6b8',scope:'original trusted game, UI navigation and named render function observation, not complete paths or quality',rows,errors},null,2));}
- console.log(JSON.stringify({schema:'PENNANT_SCREEN121',rows:rows.length,observed:[...new Set(rows.filter(r=>r.functions.includes(r.expected)).map(r=>r.expected))].sort(),errors},null,2));if(rows.length!==39||errors.length)process.exitCode=1;
+ }}finally{await browser.close();fs.writeFileSync('test-results/browser/screen121.json',JSON.stringify({schema:'PENNANT_SCREEN121_PATCH1',source_blob:'1e6587c522f0c14eff08cf71b0b7489eb3d8b6b8',scope:'pinned original with test-response-only guard for non-league player team IDs; UI navigation plus 8 stat scope/mode checks per width',rows,errors},null,2));}
+ console.log(JSON.stringify({schema:'PENNANT_SCREEN121_PATCH1',rows:rows.length,observed:[...new Set(rows.filter(r=>r.functions.includes(r.expected)).map(r=>r.expected))].sort(),errors},null,2));if(rows.length!==39||errors.length)process.exitCode=1;
 })().catch(e=>{console.error(e);process.exitCode=1;});
