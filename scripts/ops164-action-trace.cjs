@@ -40,6 +40,23 @@ const sel=(a,k,v)=>'[data-action="'+a+'"]'+(k?'[data-'+k+'="'+v+'"]':'');
    const invariant=()=>page.evaluate(()=>window.__ops152.invariant());
    const click=async(a,k,v)=>page.locator(sel(a,k,v)).first().click({timeout:8000});
    const eq=async(k,v)=>{const q=await state();assert.equal(q[k],v,k);assert.equal(q.storageFailure,false);};
+   // selectOption dispatches synthetic change events. Use real keyboard input;
+   // fail closed if the browser cannot perform the requested native selection.
+   const keyboardSelect=async(key,target)=>{
+     const loc=page.locator('select[data-change="'+key+'"]');
+     const choices=await loc.evaluate(el=>Array.from(el.options).filter(o=>!o.disabled).map(o=>o.value));
+     assert.ok(choices.includes(target),'unknown option');
+     for(let tries=0;tries<choices.length+1;tries++){
+       const current=await loc.inputValue();if(current===target)return;
+       const from=choices.indexOf(current),to=choices.indexOf(target);assert.ok(from>=0,'unknown current option');
+       const offset=await page.evaluate(()=>window.__ops164Trace.length);
+       await loc.press(to>from?'ArrowDown':'ArrowUp',{timeout:8000});
+       const next=await loc.inputValue();assert.notEqual(next,current,'native keyboard selection failed');
+       const events=await page.evaluate(n=>window.__ops164Trace.slice(n),offset);
+       assert.ok(events.some(e=>e.type==='change'&&e.key==='change'&&e.token===key),'no trusted select change');
+     }
+     assert.equal(await loc.inputValue(),target,'native selection target');
+   };
    const step=async(name,fn)=>{
     const start=Date.now(),before=errors.length,offset=await page.evaluate(()=>window.__ops164Trace.length);
     try{
@@ -67,9 +84,9 @@ const sel=(a,k,v)=>'[data-action="'+a+'"]'+(k?'[data-'+k+'="'+v+'"]':'');
     await step('farm-schedule-facilities-reports',async()=>{for(const v of ['schedule','facilities','reports','manage']){await click('farm-sub','value',v);await eq('farmSub',v);}});
     await step('career-filters',async()=>{await click('tab','tab','records');await click('record-sub','sub','career');await eq('recordSub','career');for(const v of ['retired','active']){await page.locator(sel('career-filter','kind','status')+'[data-value="'+v+'"]').click({timeout:8000});await eq('careerStatus',v);}for(const v of ['pitch','bat']){await page.locator(sel('career-filter','kind','type')+'[data-value="'+v+'"]').count().then(async n=>{if(n)await page.locator(sel('career-filter','kind','type')+'[data-value="'+v+'"]').click();else await page.locator(sel('career-filter','value',v)).click({timeout:8000});});await eq('careerMode',v);}});
     await step('record-book-modes',async()=>{await click('record-sub','sub','recordbook');await eq('recordSub','recordbook');for(const v of ['season','awards','feats','career']){await click('book-mode','mode',v);await eq('bookMode',v);}});
-    await step('record-book-scope',async()=>{for(const v of ['E','W','all']){await page.locator('select[data-change="book-scope"]').selectOption(v,{timeout:8000});await eq('bookScope',v);}});
+    await step('record-book-scope',async()=>{for(const v of ['E','W','all']){await keyboardSelect('book-scope',v);await eq('bookScope',v);}});
     await step('legacy-filters',async()=>{await click('record-sub','sub','legacy');await eq('recordSub','legacy');const b=page.locator(sel('legacy-filter','kind','tier')+'[data-value="hall"]');if(await b.count())await b.click();else await page.locator(sel('legacy-filter','value','hall')).first().click({timeout:8000});await eq('legacyFilter','hall');await page.locator(sel('legacy-filter','value','all')).first().click({timeout:8000});await eq('legacyFilter','all');});
-    await step('record-navigation',async()=>{for(const v of ['draft','decade','archive','calendar','news','stats']){await click('record-sub','sub',v);await eq('recordSub',v);}for(const mode of ['bat','pitch']){await click('stats-mode','mode',mode);for(const scope of ['all','mine','E','W']){await page.locator('select[data-change="stats-scope"]').selectOption(scope,{timeout:8000});const m=await page.evaluate(()=>window.__ops152.statsAudit());assert.equal(m.mode,mode);assert.equal(m.scope,scope);assert.equal(m.actual,m.expected,'ranking row count');assert.ok(m.unresolved>0,'invalid membership case must be exercised');report.stats_checks.push({width,...m,passed:true});}}});
+    await step('record-navigation',async()=>{for(const v of ['draft','decade','archive','calendar','news','stats']){await click('record-sub','sub',v);await eq('recordSub',v);}for(const mode of ['bat','pitch']){await click('stats-mode','mode',mode);for(const scope of ['all','mine','E','W']){await keyboardSelect('stats-scope',scope);const m=await page.evaluate(()=>window.__ops152.statsAudit());assert.equal(m.mode,mode);assert.equal(m.scope,scope);assert.equal(m.actual,m.expected,'ranking row count');assert.ok(m.unresolved>0,'invalid membership case must be exercised');report.stats_checks.push({width,...m,passed:true});}}});
     await step('club-settings-cancel',async()=>{await click('tab','tab','business');await click('business-sub','sub','club');await eq('businessSub','club');await click('club-settings-cancel');await eq('businessSub','finance');});
     await step('career-pager-roundtrip',async()=>{
       await click('tab','tab','records');await click('record-sub','sub','career');
