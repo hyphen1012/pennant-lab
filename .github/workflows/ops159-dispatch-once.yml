@@ -1,0 +1,62 @@
+name: Stage 2 single approved CI dispatch smoke
+on:
+  push:
+    branches: [audit/ops159-dispatch-once]
+    paths: ['.github/workflows/ops159-dispatch-once.yml']
+permissions: {}
+concurrency:
+  group: ops159-dispatch-once
+  cancel-in-progress: false
+jobs:
+  dispatch:
+    if: github.repository_id == '1468377437' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Dispatch only the reviewed browser audit commit
+        env:
+          GH_DISPATCH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import http.client, ssl, json, os
+          from urllib.parse import urlencode
+          repo='/repos/hyphen1012/pennant-lab'
+          target='audit/ops157-reversible-actions'
+          expected='daecab5bed8d38299213e9d209df094e69226061'
+          workflow='.github/workflows/browser-audit.yml'
+          main='dbb4748ab5985d1de0ea04cc75fde1c54b6505d9'
+          def need(v):
+              if not v: raise SystemExit('held: scope, evidence or one-shot gate')
+          def get(path, method='GET', body=None):
+              need(path in (repo+'/git/ref/heads/'+target,repo+'/git/ref/heads/main',repo+'/actions/runs?'+urlencode({'event':'workflow_dispatch','branch':target,'head_sha':expected,'per_page':10}),repo+'/actions/workflows/browser-audit.yml/dispatches'))
+              need(method=='GET' or (method=='POST' and path.endswith('/dispatches') and body=={'ref':target}))
+              conn=http.client.HTTPSConnection('api.github.com',443,timeout=15,context=ssl.create_default_context())
+              try:
+                  payload=None if body is None else json.dumps(body)
+                  conn.request(method,path,body=payload,headers={'Authorization':'Bearer '+os.environ['GH_DISPATCH_TOKEN'],'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2026-03-10','User-Agent':'PARALAB-stage2-159','Content-Type':'application/json'})
+                  r=conn.getresponse()
+                  raw=r.read(1000001)
+                  need(len(raw)<=1000000)
+                  return r.status, json.loads(raw) if raw and r.status in (200,201) else None
+              finally: conn.close()
+          need(os.environ.get('GITHUB_REPOSITORY')=='hyphen1012/pennant-lab' and os.environ.get('GITHUB_REPOSITORY_ID')=='1468377437' and os.environ.get('GITHUB_REF')=='refs/heads/audit/ops159-dispatch-once' and os.environ.get('GITHUB_RUN_ATTEMPT')=='1')
+          def pin(branch,sha):
+              status,obj=get(repo+'/git/ref/heads/'+branch)
+              need(status==200 and obj['ref']=='refs/heads/'+branch and obj['object']['type']=='commit' and obj['object']['sha']==sha)
+          pin('main',main);pin(target,expected)
+          query=repo+'/actions/runs?'+urlencode({'event':'workflow_dispatch','branch':target,'head_sha':expected,'per_page':10})
+          status,prior=get(query)
+          need(status==200 and prior['total_count']==0 and prior['workflow_runs']==[])
+          pin(target,expected)
+          print(json.dumps({'schema':'OPS159_DISPATCH_INTENT','head':expected,'round':3,'automatic_retry':False,'owner_review_required':True}),flush=True)
+          # Exactly one POST. Unknown or rejected responses are held, never retried.
+          status,result=get(repo+'/actions/workflows/browser-audit.yml/dispatches','POST',{'ref':target})
+          need(status==200 and type(result.get('workflow_run_id')) is int and result['workflow_run_id']>0)
+          run_id=result['workflow_run_id']
+          pin(target,expected);pin('main',main)
+          print(json.dumps({'schema':'OPS159_DISPATCH_RECEIPT','workflow':workflow,'head':expected,'ref':target,'workflow_run_id':run_id,'round':3,'accepted':True,'automated_provider_dispatch':True,'shipping_changed':False,'release_permitted':False,'production_dispatch_permitted':False}),flush=True)
+          PY
