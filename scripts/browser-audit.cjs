@@ -13,13 +13,13 @@ const fixture=String.raw`
 window.__ops152={
  seed:()=>{game.pendingCeremonyIntro=null;game.ceremonyStage=null;game.pendingReview=null;game.pendingMonth=null;game.pendingEvent=null;game.reportIntroPending=false;game.calendarFlow=null;game.offseasonDesk=null;game.pendingDraftReveal=null;game.financeCrisis=null;game.pendingRareIds=[];game.pendingMilestoneIds=[];ui.page='game';ui.tab='hq';ui.playerDetail=null;ui.detail=null;ui.confirm=null;ui.rosterMode='players';ui.recordSub='career';ui.businessSub='finance';repairTeam(myTeam());render();},
  statsAudit:()=>{const scope=ui.statsScope,mode=ui.statsMode,eligible=game.players.filter(p=>p.teamId>=0&&!!getTeam(p.teamId)&&(scope==='all'||(scope==='mine'?p.teamId===game.selectedId:getTeam(p.teamId).league===scope))&&(mode==='bat'?!isPitch(p):isPitch(p)));return {scope,mode,expected:Math.min(30,eligible.length),actual:document.querySelectorAll('main table.data-table tbody tr').length,unresolved:game.players.filter(p=>p.teamId>=0&&!getTeam(p.teamId)).length};},
- state:()=>({tab:ui.tab,rosterMode:ui.rosterMode,playerDetail:ui.playerDetail,detailTab:ui.playerDetailTab,recordSub:ui.recordSub,careerStatus:ui.careerStatus,careerMode:ui.careerMode,bookMode:ui.bookMode,bookScope:ui.bookScope,legacyFilter:ui.legacyFilter,farmSub:ui.farmSub,farmFilter:ui.farmFilter,farmMode:ui.farmMode,businessSub:ui.businessSub,farmAllowed:farmUIAllowed(),busy:ui.busy,storageFailure:!!storageFailure}),
- invariant:()=>({year:game.year,day:game.day,calendarIndex:game.calendarIndex,selected:game.selectedId,cash:myTeam().cash,club:myTeam().name,players:own(myTeam()).map(p=>p.id).sort((a,b)=>a-b),lineup:myTeam().lineup.slice(),rotation:myTeam().rotation.slice()})
+ state:()=>({tab:ui.tab,rosterMode:ui.rosterMode,playerDetail:ui.playerDetail,detailTab:ui.playerDetailTab,recordSub:ui.recordSub,careerStatus:ui.careerStatus,careerMode:ui.careerMode,bookMode:ui.bookMode,bookScope:ui.bookScope,legacyFilter:ui.legacyFilter,farmSub:ui.farmSub,farmFilter:ui.farmFilter,farmMode:ui.farmMode,businessSub:ui.businessSub,careerPage:ui.careerPage||0,farmAllowed:farmUIAllowed(),busy:ui.busy,storageFailure:!!storageFailure}),
+ invariant:()=>({year:game.year,day:game.day,calendarIndex:game.calendarIndex,selected:game.selectedId,cash:myTeam().cash,club:myTeam().name,players:own(myTeam()).map(p=>p.id).sort((a,b)=>a-b),lineup:myTeam().lineup.slice(),rotation:myTeam().rotation.slice(),fielding:{...myTeam().fieldingRoles}})
 };
 `;
-const report={schema:'OPS152_R2_TEST_RESPONSE_GUARD',source_blob:sourceBlob,scope:'Test-response-only team membership guard; isolated browser slots, real UI clicks, no shipping HTML change or physical-device verification',head:process.env.GITHUB_SHA||null,run_id:process.env.GITHUB_RUN_ID||null,patch_applied_to_shipping_html:false,stats_checks:[],rows:[],errors:[],all_user_paths_verified:false,real_devices_verified:false};
+const report={schema:'OPS157_REVERSIBLE_EXTENDED',source_blob:sourceBlob,scope:'Test-response-only team membership guard; isolated browser slots, real UI clicks, no shipping HTML change or physical-device verification',head:process.env.GITHUB_SHA||null,run_id:process.env.GITHUB_RUN_ID||null,patch_applied_to_shipping_html:false,stats_checks:[],rows:[],errors:[],all_user_paths_verified:false,real_devices_verified:false};
 const dir='test-results/browser';fs.mkdirSync(dir,{recursive:true});
-const write=()=>fs.writeFileSync(dir+'/ops152.json',JSON.stringify(report,null,2));
+const write=()=>fs.writeFileSync(dir+'/ops157.json',JSON.stringify(report,null,2));
 const sel=(a,k,v)=>'[data-action="'+a+'"]'+(k?'[data-'+k+'="'+v+'"]':'');
 (async()=>{
  const browser=await chromium.launch({headless:true});
@@ -69,12 +69,48 @@ const sel=(a,k,v)=>'[data-action="'+a+'"]'+(k?'[data-'+k+'="'+v+'"]':'');
     await step('legacy-filters',async()=>{await click('record-sub','sub','legacy');await eq('recordSub','legacy');const b=page.locator(sel('legacy-filter','kind','tier')+'[data-value="hall"]');if(await b.count())await b.click();else await page.locator(sel('legacy-filter','value','hall')).first().click({timeout:8000});await eq('legacyFilter','hall');await page.locator(sel('legacy-filter','value','all')).first().click({timeout:8000});await eq('legacyFilter','all');});
     await step('record-navigation',async()=>{for(const v of ['draft','decade','archive','calendar','news','stats']){await click('record-sub','sub',v);await eq('recordSub',v);}for(const mode of ['bat','pitch']){await click('stats-mode','mode',mode);for(const scope of ['all','mine','E','W']){await page.locator('select[data-change="stats-scope"]').selectOption(scope,{timeout:8000});const m=await page.evaluate(()=>window.__ops152.statsAudit());assert.equal(m.mode,mode);assert.equal(m.scope,scope);assert.equal(m.actual,m.expected,'ranking row count');assert.ok(m.unresolved>0,'invalid membership case must be exercised');report.stats_checks.push({width,...m,passed:true});}}});
     await step('club-settings-cancel',async()=>{await click('tab','tab','business');await click('business-sub','sub','club');await eq('businessSub','club');await click('club-settings-cancel');await eq('businessSub','finance');});
+    await step('career-pager-roundtrip',async()=>{
+      await click('tab','tab','records');await click('record-sub','sub','career');
+      await page.locator(sel('career-filter','kind','status')+'[data-value="active"]').click({timeout:8000});
+      await eq('careerPage',0);await click('career-page','step','1');await eq('careerPage',1);
+      await click('career-page','step','-1');await eq('careerPage',0);
+    });
+    await step('campus-detail-cancel',async()=>{
+      await click('tab','tab','business');await click('business-sub','sub','facilities');await eq('businessSub','facilities');
+      await page.locator('.campus-pin[data-action="campus-select"][data-value="training"]').first().click({timeout:8000});
+      const d=page.locator('.campus-detail-dialog');await d.waitFor({state:'visible'});
+      await d.locator('[data-campus-detail-close]').click();assert.equal(await d.count(),0);
+    });
+    await step('campus-upgrade-cancel',async()=>{
+      await click('tab','tab','business');await click('business-sub','sub','facilities');
+      await page.locator('.campus-pin[data-action="campus-select"][data-value="training"]').first().click({timeout:8000});
+      const d=page.locator('.campus-detail-dialog');await d.waitFor({state:'visible'});
+      await d.locator('[data-action="infra-upgrade"]:not([disabled])').first().click({timeout:8000});
+      const c=page.locator('.campus-confirm:not(.campus-detail-dialog)');await c.waitFor({state:'visible'});
+      await c.locator('[data-campus-choice="cancel"]').click();assert.equal(await c.count(),0);
+      await d.locator('[data-campus-detail-close]').click();assert.equal(await d.count(),0);
+    });
+    await step('stadium-price-and-park-cancel',async()=>{
+      await click('tab','tab','business');await click('business-sub','sub','stadium');await eq('businessSub','stadium');
+      for(const key of ['prices','park']){
+        await click('stadium-open','value',key);
+        const d=page.locator('.stadium-dialog');await d.waitFor({state:'visible'});
+        if(key==='prices')assert.equal(await d.locator('input[type="number"]').count(),5);
+        await d.locator('[data-stadium-choice="close"]').click();assert.equal(await d.count(),0);
+      }
+    });
+    await step('order-selection-cancel',async()=>{
+      await click('tab','tab','roster');await click('roster-mode','mode','lineup');await click('order190-mode','mode','field');
+      await click('order190-role','role','DH');await page.locator('.order-candidate').first().waitFor({state:'visible'});
+      await click('order190-exchange');await click('order190-clear');
+      assert.equal(await page.locator('.order-candidate').count(),0);
+    });
     if(errors.length)report.errors.push({width,name:'all_page_errors',message:errors.join('; ').slice(0,2000)});
    }catch(e){report.errors.push({width,name:'setup',message:String(e.message).slice(0,1000)});}
    finally{await context.close();write();}
   }
  }finally{await browser.close();}
- const expected=33;
+ const expected=48;
  report.expected_rows=expected;report.passed=report.rows.length===expected&&report.rows.every(x=>x.passed)&&report.stats_checks.length===24&&report.errors.length===0;write();
  console.log(JSON.stringify({expected,rows:report.rows.length,passed:report.rows.filter(x=>x.passed).length,errors:report.errors},null,2));
  if(!report.passed)process.exitCode=1;
