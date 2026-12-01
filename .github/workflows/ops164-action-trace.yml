@@ -1,0 +1,30 @@
+name: Stage 2 action trace audit
+on:
+  push:
+    branches: [audit/ops164-action-trace]
+    paths: ['scripts/ops164-action-trace.cjs', '.github/workflows/ops164-action-trace.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.repository_id == '1468377437' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          python3 -m http.server 8765 > /tmp/pl-http.log 2>&1 &
+          node scripts/ops164-action-trace.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ops164-action-trace
+          path: test-results/browser/ops164.json
+          if-no-files-found: error
