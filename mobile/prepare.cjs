@@ -30,6 +30,7 @@ replace('const valid=game===token.owner&&flowGet()===token.flow&&token.flow.date
 replace('      f.date=calendarOffsetDate(f.date,1);flowTick(f);\n      if(flowGet()!==f', '      if(!window.PennantNative?.ready())break;\n      f.date=calendarOffsetDate(f.date,1);flowTick(f);\n      if(flowGet()!==f');
 replace("    if(act==='export-save'){", "    if(act==='export-save'){\n      if(window.PennantNative){void window.PennantNative.exportSave(JSON.stringify(game), 'PENNANT_LAB_'+game.year+'_save.json').catch(()=>showToast('バックアップ共有に失敗しました',true));return;}");
 replace("  const appRoot=document.querySelector('#app');","  const appRoot=document.querySelector('#app');\n  window.PennantNative?.setBackup(()=>{if(!game||ui.busy||scenarioLab)throw Error('busy');save();return window.PennantNative.exportSave(JSON.stringify(game),'PENNANT_LAB_'+game.year+'_save.json');});");
+replace("render();showStartupVideo();void loadDefaultPhotoMaps();", "render();if(window.PennantNative)window.PennantNative.startWhenReady(showStartupVideo);else showStartupVideo();void loadDefaultPhotoMaps();");
 replace('<script>','<script src="native-runtime.js"></script>\n<script>');
 // Native-only privacy entry is inserted beside the title slot list.
 html=html.replace('<div class="title-slot-title">','<button type="button" class="btn outline full" data-mobile-privacy>広告プライバシー設定</button><div class="title-slot-title">');
