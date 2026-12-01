@@ -1,7 +1,7 @@
 // Presentation of the native connectivity gate. No new authority to advance the game.
 // The lease itself, not visibility or the grace delay, decides whether controls can act.
 function createConnectionView({gate,document,window,setTimer=setTimeout,clearTimer=clearTimeout}){
-  let backup=null,overlay=null,waiting=null,warning=null,content=null,phase=null,timer=null,startup=null,started=false;
+  let backup=null,overlay=null,waiting=null,warning=null,content=null,phase=null,timer=null,startup=null,started=false,offlineEpisode=null;
   function visible(el,show,display='block'){el.hidden=!show;el.style.display=show?display:'none';}
   function create(){
     overlay=document.createElement('section');
@@ -24,8 +24,35 @@ function createConnectionView({gate,document,window,setTimer=setTimeout,clearTim
     fn();
     return true;
   }
+  // The native bridge can report one transient failure while its network is
+  // still initializing. Keep the lease fail-closed, but confirm the warning.
+  function clearEpisode(){
+    if(!offlineEpisode)return;
+    for(const id of offlineEpisode.timers)clearTimer(id);
+    offlineEpisode=null;
+  }
+  function presentationStatus(){
+    const raw=gate.status();
+    if(raw!=='offline'){clearEpisode();return raw;}
+    if(!offlineEpisode){
+      const e={timers:[],minElapsed:false,retryDone:false,hard:false};
+      offlineEpisode=e;
+      const later=(ms,fn)=>e.timers.push(setTimer(()=>{if(offlineEpisode===e)fn();},ms));
+      later(400,()=>{
+        // One bounded retry per uninterrupted offline episode; gate.check
+        // deduplicates in-flight probes. No stale result grants a lease.
+        void (async()=>{
+          try{if(gate.status()==='offline')await gate.check(true);}catch{}
+          finally{if(offlineEpisode===e){e.retryDone=true;sync();}}
+        })();
+      });
+      later(2000,()=>{e.minElapsed=true;sync();});
+      later(12000,()=>{e.hard=true;sync();});
+    }
+    return offlineEpisode.hard||(offlineEpisode.minElapsed&&offlineEpisode.retryDone)?'offline':'checking';
+  }
   function sync(){
-    const next=gate.status(),online=next==='online';
+    const next=presentationStatus(),online=next==='online';
     if(!online)window.dispatchEvent(new Event('pl-native-suspend'));
     const root=document.querySelector('#app');if(root)root.inert=!online;
     if(!overlay)create();
