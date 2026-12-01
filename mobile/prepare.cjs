@@ -34,6 +34,7 @@ replace("render();showStartupVideo();void loadDefaultPhotoMaps();", "render();if
 replace('<script>','<script src="native-runtime.js"></script>\n<script>');
 // Native-only privacy entry is inserted beside the title slot list.
 html=html.replace('<div class="title-slot-title">','<button type="button" class="btn outline full" data-mobile-privacy>広告プライバシー設定</button><div class="title-slot-title">');
+html=require('./startup-presentation.cjs').patchStartupPresentation(html);
 if(production)html=require('./release-surface.cjs').releaseSurface(html);
 const script=html.match(/<script>([\s\S]*?)<\/script>/)?.[1];if(!script)throw Error('game script missing');new Function(script);
 fs.writeFileSync(path.join(out,'index.html'),html);
