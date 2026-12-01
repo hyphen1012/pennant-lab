@@ -1,0 +1,35 @@
+name: Stage 2 bounded repair integration fixture
+on:
+  push:
+    branches: [audit/ops162-repair-fixture]
+    paths: ['.github/workflows/ops162-repair-fixture.yml', 'scripts/ops162-roundtrip.py']
+permissions:
+  contents: read
+concurrency:
+  group: ops162-repair-fixture
+  cancel-in-progress: false
+jobs:
+  repair-fixture:
+    if: github.repository_id == '1468377437' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify scoped input and run two-round isolated fixture
+        shell: bash
+        run: |
+          set -eu
+          test "$GITHUB_REF" = refs/heads/audit/ops162-repair-fixture
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD:index.html)" = 1e6587c522f0c14eff08cf71b0b7489eb3d8b6b8
+          python3 -B scripts/ops162-roundtrip.py ops162-evidence
+          git diff --exit-code -- index.html scripts/ops162-roundtrip.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ops162-repair-evidence
+          path: ops162-evidence/
+          if-no-files-found: error
